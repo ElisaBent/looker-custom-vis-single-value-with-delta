@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>KPI Single Value Tile — Local Test</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #f5f5f5;
+      padding: 32px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    h1 { font-size: 20px; margin-bottom: 8px; }
+    p.desc { color: #666; font-size: 14px; margin-bottom: 24px; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      max-width: 1100px;
+    }
+    .tile { height: 160px; background: #fff; }
+    .tile-error { grid-column: span 3; height: 160px; background: #fff; }
+  </style>
+</head>
+<body>
+  <h1>KPI Single Value Tile — Test Harness</h1>
+  <p class="desc">
+    Simulates Looker's plugin lifecycle with screenshot-matching fixture data.
+    Each tile below is one viz instance. Open this file after running <code>npm run build</code>.
+  </p>
+
+  <div class="grid">
+    <div class="tile" id="tile-subscribers"></div>
+    <div class="tile" id="tile-subs-per-customer"></div>
+    <div class="tile" id="tile-churn"></div>
+    <div class="tile" id="tile-contraction"></div>
+    <div class="tile" id="tile-with-label"></div>
+    <div class="tile-error" id="tile-error"></div>
+  </div>
+
+  <script>
+    var registeredViz = null;
+    window.looker = {
+      plugins: {
+        visualizations: {
+          add: function (viz) { registeredViz = viz; }
+        }
+      }
+    };
+  </script>
+  <script src="dist/looker_kpi_single_value_tile.js"></script>
+  <script>
+    function makeContext() {
+      return {
+        clearErrors: function () {},
+        addError: function (e) {
+          console.error(e.title + ': ' + e.message);
+          var el = document.getElementById('tile-error');
+          if (el) {
+            el.innerHTML = '<div style="padding:16px;color:#666;font-family:Arial">' +
+              '<strong>' + e.title + '</strong>: ' + e.message + '</div>';
+          }
+        },
+      };
+    }
+
+    function runTile(tileId, data, queryResponse, config) {
+      var tileEl = document.getElementById(tileId);
+      var ctx = makeContext();
+      registeredViz.create.call(ctx, tileEl, config || {});
+      registeredViz.updateAsync.call(ctx, data, tileEl, config || {}, queryResponse, {}, function () {});
+    }
+
+    var scenarios = [
+      {
+        tileId: 'tile-subscribers',
+        config: { custom_title: 'Subscribers' },
+        data: [{ subscribers: { value: 111823, rendered: '111,823' }, subscriber_change: { value: -11182, rendered: '-11,182' } }],
+        queryResponse: {
+          fields: {
+            measure_like: [
+              { name: 'subscribers', label: 'Subscribers', label_short: 'Subscribers' },
+              { name: 'subscriber_change', label: 'Subscriber Change', label_short: 'Change' },
+            ],
+          },
+        },
+      },
+      {
+        tileId: 'tile-subs-per-customer',
+        config: { custom_title: 'Subscriptions per Customer' },
+        data: [{ subs_per_customer: { value: 2.1, rendered: '2.1' }, subs_change: { value: 0, rendered: '0%' } }],
+        queryResponse: {
+          fields: {
+            measure_like: [
+              { name: 'subs_per_customer', label: 'Subscriptions per Customer' },
+              { name: 'subs_change', label: 'Change' },
+            ],
+          },
+        },
+      },
+      {
+        tileId: 'tile-churn',
+        config: { custom_title: 'Churn Rate' },
+        data: [{ churn_rate: { value: 0.013, rendered: '1.3%' }, churn_change: { value: -0.001, rendered: '-0.1%' } }],
+        queryResponse: {
+          fields: {
+            measure_like: [
+              { name: 'churn_rate', label: 'Churn Rate' },
+              { name: 'churn_change', label: 'Churn Change' },
+            ],
+          },
+        },
+      },
+      {
+        tileId: 'tile-contraction',
+        config: { custom_title: 'Contraction Rate' },
+        data: [{ contraction_rate: { value: -0.011, rendered: '-1.1%' }, contraction_change: { value: 0.002, rendered: '0.2%' } }],
+        queryResponse: {
+          fields: {
+            measure_like: [
+              { name: 'contraction_rate', label: 'Contraction Rate' },
+              { name: 'contraction_change', label: 'Contraction Change' },
+            ],
+          },
+        },
+      },
+      {
+        tileId: 'tile-with-label',
+        config: { custom_title: 'New Subscribers', comparison_label: 'vs prior period' },
+        data: [{ new_subs: { value: 4200, rendered: '4,200' }, new_subs_change: { value: 350, rendered: '350' } }],
+        queryResponse: {
+          fields: {
+            measure_like: [
+              { name: 'new_subs', label: 'New Subscribers' },
+              { name: 'new_subs_change', label: 'Change' },
+            ],
+          },
+        },
+      },
+    ];
+
+    scenarios.forEach(function (scenario) {
+      runTile(scenario.tileId, scenario.data, scenario.queryResponse, scenario.config);
+    });
+
+    // Error scenario: too few measures — should use addError without destroying other tiles
+    (function () {
+      var tileEl = document.getElementById('tile-error');
+      var ctx = makeContext();
+      registeredViz.create.call(ctx, tileEl, {});
+      registeredViz.updateAsync.call(
+        ctx,
+        [{ only_measure: { value: 100 } }],
+        tileEl,
+        {},
+        { fields: { measure_like: [{ name: 'only_measure', label: 'Only Measure' }] } },
+        {},
+        function () {}
+      );
+    })();
+  </script>
+</body>
+</html>
